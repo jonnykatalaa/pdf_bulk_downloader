@@ -1,0 +1,28 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover tests
+      - run: ./build.ps1
+      - name: Publish the app
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Copy-Item "PDF Downloader.exe" PDF-Downloader.exe
+          gh release create $env:GITHUB_REF_NAME PDF-Downloader.exe --title "PDF Downloader $env:GITHUB_REF_NAME" --generate-notes

@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PDF Downloader</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --side: #F0F4F2; --main: #FFFFFF; --field: #FFFFFF; --ink: #15211C; --muted: #586860;
+  --line: #D8E0DC; --line-strong: #8A9A92; --hover: #E5ECE8;
+  --accent: #0A6B4B; --accent-hover: #085A3F; --on-accent: #FFFFFF; --accent-soft: #DDF0E7;
+  --fail: #B3261E; --fail-soft: #FBE7E5; --cell: #DFE6E2; --active: #86CBAE; --raised: #FFFFFF;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --side: #111614; --main: #161C19; --field: #1C2421; --ink: #E8EFEB; --muted: #9DADA5;
+    --line: #2A3430; --line-strong: #6B7B73; --hover: #222B27;
+    --accent: #45C493; --accent-hover: #5BD3A4; --on-accent: #05271A; --accent-soft: #173529;
+    --fail: #FF8F85; --fail-soft: #3B1F1D; --cell: #2B3531; --active: #2A7457; --raised: #3A4742;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink); background: var(--main); display: grid; grid-template-columns: 360px minmax(0, 1fr);
+  grid-template-rows: 100%; cursor: default; user-select: none;
+}
+button, textarea { font: inherit; color: inherit; }
+button { border: 0; background: none; border-radius: 8px; cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2 { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; font-weight: 600; }
+
+/* ---- left: what to download ---- */
+aside { background: var(--side); border-right: 1px solid var(--line); padding: 24px; display: flex; flex-direction: column; gap: 20px; min-height: 0; }
+h1 { font-size: 20px; line-height: 1.2; }
+.segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--hover); border-radius: 10px; padding: 3px; }
+.segments button { padding: 7px 12px; color: var(--muted); border-radius: 7px; white-space: nowrap; }
+.segments button:hover:enabled { color: var(--ink); }
+.segments [aria-selected=true], .segments [aria-checked=true] { background: var(--raised); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .14); }
+.source { flex: 1; min-height: 120px; display: flex; flex-direction: column; gap: 8px; }
+.drop { flex: 1; width: 100%; border: 1.5px dashed var(--line-strong); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 16px; text-align: center; transition: background .15s, border-color .15s; }
+.drop:hover:enabled, .dragging .drop { border-color: var(--accent); background: var(--accent-soft); }
+.drop svg { width: 34px; height: 34px; color: var(--accent); margin-bottom: 8px; }
+.drop b { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.drop span { color: var(--muted); }
+.drop.loaded { border-style: solid; border-color: var(--line); background: var(--field); }
+textarea { flex: 1; width: 100%; resize: none; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--field); padding: 12px; font-size: 13px; line-height: 1.6; white-space: pre; overflow: auto; user-select: text; cursor: text; }
+textarea::placeholder { color: var(--muted); }
+textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.message { color: var(--fail); background: var(--fail-soft); border-radius: 8px; padding: 10px 12px; user-select: text; }
+.settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.setting > div:first-child { min-width: 0; }
+.setting small { display: block; font-size: 12px; color: var(--muted); }
+#out { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link { color: var(--accent); font-weight: 600; padding: 4px 8px; margin-right: -8px; flex: none; }
+.link:hover:enabled { background: var(--hover); }
+.switch { flex: none; width: 40px; height: 22px; border-radius: 11px; background: var(--line-strong); position: relative; transition: background .15s; }
+.switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--main); transition: transform .15s; }
+.switch[aria-checked=true] { background: var(--accent); }
+.switch[aria-checked=true]::after { transform: translateX(18px); }
+.small { border-radius: 8px; flex: none; }
+.small button { padding: 3px 13px; border-radius: 6px; }
+.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 15px; padding: 12px 16px; border-radius: 10px; }
+.primary:hover:enabled { background: var(--accent-hover); }
+.primary.stop { background: var(--field); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.primary.stop:hover:enabled { background: var(--hover); }
+
+/* ---- right: the links ---- */
+main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.empty { margin: auto; max-width: 320px; text-align: center; color: var(--muted); padding: 24px; }
+.empty h2 { color: var(--ink); font-size: 18px; margin-bottom: 6px; }
+.loaded-list { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+header { padding: 24px 28px 16px; display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+header h2 { font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+header p { color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.actions { display: flex; gap: 8px; flex: none; }
+.actions button { padding: 7px 14px; border: 1px solid var(--line-strong); font-weight: 600; }
+.actions button:hover { background: var(--hover); }
+.map { margin: 0 28px 16px; }
+canvas { display: block; width: 100%; }
+.filters { display: flex; gap: 4px; padding: 0 20px 10px; border-bottom: 1px solid var(--line); }
+.filters button { padding: 5px 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.filters button:hover { background: var(--hover); }
+.filters [aria-pressed=true] { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.list { flex: 1; overflow-y: auto; position: relative; }
+.row { position: absolute; left: 0; right: 0; height: 52px; padding: 0 28px; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 14px; align-items: center; border-bottom: 1px solid var(--line); }
+.row .text { min-width: 0; }
+.row .name, .row .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .name { display: block; max-width: 100%; text-align: left; border-radius: 4px; padding: 0; }
+.row button.name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.row .sub { font-size: 12px; color: var(--muted); }
+.row .state { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; max-width: 300px; text-align: right; }
+.row.failed .state { color: var(--fail); }
+.mark { width: 16px; height: 16px; border-radius: 4px; background: var(--cell); display: grid; place-items: center; }
+.mark svg { width: 12px; height: 12px; stroke: var(--main); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.saved .mark, .existing .mark { background: var(--accent); }
+.failed .mark { background: var(--fail); }
+.downloading .mark { background: var(--active); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<aside>
+  <h1>PDF Downloader</h1>
+
+  <div class="segments" role="tablist" aria-label="Where the links come from">
+    <button role="tab" id="tab-file" aria-selected="true" aria-controls="panel-file">Excel file</button>
+    <button role="tab" id="tab-text" aria-selected="false" aria-controls="panel-text">Paste links</button>
+  </div>
+
+  <div class="source">
+    <button class="drop" id="panel-file">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M3.5 9h17M3.5 14.5h17M9.5 9v11.5"/></svg>
+      <b id="drop-title"></b><span id="drop-hint"></span>
+    </button>
+    <textarea id="panel-text" hidden spellcheck="false" aria-label="Links to download"
+      placeholder="Paste your links here, one per line:&#10;&#10;https://www.example.com/terms.pdf&#10;https://www.example.com/fees.pdf"></textarea>
+    <div class="message" id="message" role="alert" hidden></div>
+  </div>
+
+  <div class="settings">
+    <div class="setting">
+      <div>Save to<small id="out"></small></div>
+      <button class="link" id="change-out">Change</button>
+    </div>
+    <div class="setting">
+      <div id="keep-label">Keep website folders<small>Sort PDFs the way the site does</small></div>
+      <button class="switch" id="keep" role="switch" aria-checked="false" aria-labelledby="keep-label"></button>
+    </div>
+    <div class="setting">
+      <div id="speed-label">Downloads at once<small>Choose 2 if the site blocks you</small></div>
+      <div class="segments small" id="speed" role="radiogroup" aria-labelledby="speed-label">
+        <button role="radio">2</button><button role="radio">4</button><button role="radio">8</button>
+      </div>
+    </div>
+  </div>
+
+  <button class="primary" id="go" disabled>Download PDFs</button>
+</aside>
+
+<main>
+  <div class="empty" id="empty"><h2 id="empty-title"></h2><p id="empty-text"></p></div>
+  <div class="loaded-list" id="loaded" hidden>
+    <header>
+      <div><h2 id="title"></h2><p id="subtitle"></p></div>
+      <div class="actions" id="actions" hidden>
+        <button id="open-report">Open report</button><button id="open-folder">Open folder</button>
+      </div>
+    </header>
+    <div class="map" id="map" role="progressbar" aria-label="Download progress" aria-valuemin="0"><canvas id="canvas"></canvas></div>
+    <div class="filters" id="filters" role="group" aria-label="Show"></div>
+    <div class="list" id="list"><div id="rows"></div></div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const ROW = 52;
+const DONE = new Set(["saved", "existing"]);
+const emptyList = () => ({ name: "", items: [], out: "", customOut: false, report: "", phase: "ready" });
+const lists = { file: emptyList(), text: emptyList() };
+let tab = "file", filter = "all", keep = false, workers = 4;
+let running = false, stopping = false, startedAt = 0, startedWith = 0, frame = 0, follow = false;
+const list = () => lists[tab];
+const number = n => n.toLocaleString("en-GB");
+const plural = (n, word) => `${number(n)} ${word}${n === 1 ? "" : "s"}`;
+const size = b => b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+
+function count(items) {
+  const c = { all: items.length, done: 0, failed: 0, waiting: 0, bytes: 0, retry: 0 };
+  for (const i of items) {
+    if (DONE.has(i.status)) { c.done++; c.bytes += i.size || 0; }
+    else if (i.status === "failed") { c.failed++; if (i.usable) c.retry++; }
+    else c.waiting++;
+  }
+  return c;
+}
+
+function say(text) { $("message").textContent = text || ""; $("message").hidden = !text; }
+
+// ---------- drawing the window ----------
+
+function draw() {
+  const l = list(), c = count(l.items), has = c.all > 0;
+  for (const t of ["file", "text"]) {
+    $("tab-" + t).setAttribute("aria-selected", t === tab);
+    $("tab-" + t).tabIndex = t === tab ? 0 : -1;
+    $("tab-" + t).disabled = running;
+    $("panel-" + t).hidden = t !== tab;
+  }
+  $("panel-file").disabled = running;
+  $("panel-text").readOnly = running;
+  for (const b of document.querySelectorAll(".settings button")) b.disabled = running;
+  $("change-out").disabled = running || !has;
+
+  const file = lists.file;
+  $("panel-file").classList.toggle("loaded", !!file.name);
+  $("drop-title").textContent = file.name || "Drop your Excel file here";
+  $("drop-hint").textContent = file.name ? "Click or drop to use another file" : "or click to choose it";
+
+  $("out").textContent = l.out.split("\\").slice(-2).join(" \\ ") || "Your Downloads folder";
+  $("out").title = l.out;
+  $("keep").setAttribute("aria-checked", keep);
+  for (const b of $("speed").children) b.setAttribute("aria-checked", +b.textContent === workers);
+
+  const go = $("go"), todo = c.waiting + c.retry;
+  go.classList.toggle("stop", running);
+  go.disabled = running ? stopping : !todo && !c.done;
+  go.textContent = running ? (stopping ? "Stopping…" : "Stop")
+    : !has ? "Download PDFs"
+    : !todo ? (c.done ? "Open folder" : "Nothing to download")
+    : c.waiting && l.phase === "stopped" ? `Continue with ${number(todo)} left`
+    : c.waiting ? `Download ${plural(todo, "PDF")}`
+    : `Try ${number(todo)} failed again`;
+
+  $("empty").hidden = has; $("loaded").hidden = !has;
+  if (!has) {
+    const looked = tab === "file" ? file.name : $("panel-text").value.trim();
+    $("empty-title").textContent = looked ? "No links found" : "Your links will show here";
+    $("empty-text").textContent = looked
+      ? "Links should look like https://www.example.com/file.pdf"
+      : tab === "file" ? "Every sheet and column is checked, so the file needs no special layout."
+      : "Paste as many as you like. Repeated links are downloaded once.";
+    return;
+  }
+
+  let title, sub;
+  if (running) {
+    title = `${number(c.done + c.failed)} of ${number(c.all)}`;
+    const finished = c.done + c.failed - startedWith, elapsed = (Date.now() - startedAt) / 1000;
+    const left = finished >= 10 && elapsed > 3 ? elapsed / finished * c.waiting : 0;
+    sub = [stopping ? "Finishing up" : "Downloading", c.bytes ? size(c.bytes) : "",
+      !stopping && left > 1 ? (left < 60 ? "less than a minute left" : `about ${Math.round(left / 60)} min left`) : ""];
+  } else if (l.phase === "ready") {
+    title = `${plural(c.all, "link")} found`;
+    const hosts = [...new Set(l.items.filter(i => i.usable).map(i => i.url.split("/")[2]))];
+    sub = [hosts.length > 2 ? `${hosts.slice(0, 2).join(", ")} and ${plural(hosts.length - 2, "more site")}` : hosts.join(", "),
+      c.failed ? `${number(c.failed)} can't be downloaded` : ""];
+  } else {
+    title = l.phase === "stopped" && c.waiting ? `Stopped at ${number(c.done + c.failed)} of ${number(c.all)}`
+      : c.failed ? `${number(c.done)} saved, ${number(c.failed)} failed`
+      : c.all === 1 ? "PDF saved" : `All ${number(c.done)} PDFs saved`;
+    sub = [c.bytes ? size(c.bytes) : "", c.failed ? "The report lists every problem" : ""];
+  }
+  $("title").textContent = title;
+  $("subtitle").textContent = sub.filter(Boolean).join("  ·  ");
+  $("actions").hidden = running || !l.report;
+  $("map").setAttribute("aria-valuemax", c.all);
+  $("map").setAttribute("aria-valuenow", c.done + c.failed);
+
+  if (filter !== "all" && !c[filter]) filter = "all";
+  $("filters").replaceChildren(...[["all", "All"], ["done", "Saved"], ["failed", "Failed"], ["waiting", "Waiting"]]
+    .filter(([key]) => key === "all" || c[key])
+    .map(([key, label]) => {
+      const b = document.createElement("button");
+      b.textContent = `${label} ${number(c[key])}`;
+      b.setAttribute("aria-pressed", filter === key);
+      b.onclick = () => { filter = key; $("list").scrollTop = 0; draw(); };
+      return b;
+    }));
+  if (running && follow && filter === "all") {
+    const next = l.items.findIndex(i => i.status === "downloading" || i.status === "waiting");
+    if (next >= 0) $("list").scrollTop = Math.max(0, next - 4) * ROW;
+  }
+  drawMap(); drawRows();
+}
+
+// One tile per link (or per small group of links when there are very many)
+function drawMap() {
+  const items = list().items, canvas = $("canvas"), width = $("map").clientWidth, ratio = devicePixelRatio || 1;
+  if (!width || !items.length) return;
+  const gap = 2, tall = 12, most = Math.floor((width + gap) / 8);
+  const rows = Math.min(5, Math.ceil(items.length / most)), columns = Math.min(most, Math.ceil(items.length / rows));
+  const tiles = Math.min(items.length, rows * columns), height = rows * (tall + gap) - gap;
+  canvas.width = width * ratio; canvas.height = height * ratio; canvas.style.height = height + "px";
+  const g = canvas.getContext("2d"), css = getComputedStyle(document.documentElement);
+  const color = name => css.getPropertyValue(name).trim();
+  const colors = { done: color("--accent"), failed: color("--fail"), downloading: color("--active"), waiting: color("--cell") };
+  g.scale(ratio, ratio);
+  const wide = (width - gap * (columns - 1)) / columns;
+  for (let t = 0; t < tiles; t++) {
+    const from = Math.floor(t * items.length / tiles), to = Math.floor((t + 1) * items.length / tiles);
+    let done = 0, failed = false, active = false;
+    for (let i = from; i < to; i++) {
+      const s = items[i].status;
+      if (DONE.has(s)) done++; else if (s === "failed") failed = true; else if (s === "downloading") active = true;
+    }
+    g.fillStyle = failed ? colors.failed : done === to - from ? colors.done : active || done ? colors.downloading : colors.waiting;
+    g.beginPath();
+    g.roundRect((t % columns) * (wide + gap), Math.floor(t / columns) * (tall + gap), wide, tall, 2);
+    g.fill();
+  }
+}
+
+const TICK = '<svg viewBox="0 0 12 12"><path d="M2.5 6.5 5 9l4.5-5.5"/></svg>';
+const CROSS = '<svg viewBox="0 0 12 12"><path d="m3 3 6 6M9 3 3 9"/></svg>';
+
+// Only the rows on screen exist, so a list of thousands stays quick
+function drawRows() {
+  const l = list(), box = $("list"), match = i => filter === "done" ? DONE.has(i.status)
+    : filter === "failed" ? i.status === "failed" : !DONE.has(i.status) && i.status !== "failed";
+  const shown = filter === "all" ? l.items : l.items.filter(match);
+  $("rows").style.height = shown.length * ROW + "px";
+  const first = Math.max(0, Math.floor(box.scrollTop / ROW) - 4), last = Math.min(shown.length, first + Math.ceil(box.clientHeight / ROW) + 9);
+  const focused = document.activeElement?.dataset?.url;
+  $("rows").replaceChildren(...shown.slice(first, last).map((item, n) => {
+    const row = document.createElement("div"), done = DONE.has(item.status);
+    row.className = "row " + item.status;
+    row.style.top = (first + n) * ROW + "px";
+    const mark = document.createElement("span");
+    mark.className = "mark";
+    if (done) mark.innerHTML = TICK; else if (item.status === "failed") mark.innerHTML = CROSS;
+    let plain = item.url;
+    try { plain = decodeURI(item.url); } catch {}
+    const text = document.createElement("div"), clickable = done || item.usable;
+    text.className = "text";
+    const name = document.createElement(clickable ? "button" : "span");
+    name.className = "name";
+    name.textContent = done ? item.file : plain.replace(/^https?:\/\//i, "");
+    name.title = done ? "Open this PDF" : clickable ? "Open this link in your browser" : "";
+    if (clickable) {
+      name.dataset.url = item.url;
+      name.onclick = () => done ? call("open_path", l.out, item.file) : call("open_link", item.url);
+    }
+    const under = document.createElement("div");
+    under.className = "sub";
+    under.textContent = done ? plain : item.where.join(", ");
+    text.append(name, under);
+    const state = document.createElement("div");
+    state.className = "state";
+    state.textContent = { saved: size(item.size || 0), existing: "Already had it", failed: item.problem, downloading: "Downloading", waiting: "" }[item.status];
+    state.title = item.detail || "";
+    row.append(mark, text, state);
+    return row;
+  }));
+  if (focused) [...$("rows").querySelectorAll("[data-url]")].find(b => b.dataset.url === focused)?.focus({ preventScroll: true });
+}
+
+// ---------- talking to the app ----------
+
+async function call(name, ...args) {
+  try {
+    const answer = await window.pywebview.api[name](...args);
+    if (answer && answer.error) { say(answer.error); return null; }
+    return answer;
+  } catch (error) {
+    say("Something went wrong: " + (error.message || error));
+    return null;
+  }
+}
+
+function fill(l, answer) {
+  const same = answer.items.length === l.items.length && answer.items.every((i, n) => i.url === l.items[n].url);
+  if (same && l.items.length) return;
+  l.items = answer.items.map(i => ({ ...i, file: "", size: 0, detail: "", status: i.usable ? "waiting" : "failed",
+    problem: i.usable ? "" : "Not a full web address" }));
+  l.report = ""; l.phase = "ready";
+  if (!l.customOut) l.out = l.items.length ? answer.out : "";
+  filter = "all"; $("list").scrollTop = 0;
+}
+
+function useFile(answer) {
+  if (!answer) return;
+  say(); tab = "file";
+  const l = lists.file = emptyList();
+  l.name = answer.name;
+  fill(l, answer); draw();
+}
+
+let typing = 0, reading = 0;
+function readPasted() {
+  clearTimeout(typing);
+  typing = setTimeout(async () => {
+    const turn = ++reading, answer = await call("read_text", $("panel-text").value);
+    if (!answer || turn !== reading || running) return;
+    fill(lists.text, answer); draw();
+  }, 200);
+}
+
+// Anything that changes where files go makes earlier results out of date
+function reset(l) {
+  for (const i of l.items) if (i.usable) Object.assign(i, { status: "waiting", file: "", size: 0, problem: "", detail: "" });
+  l.report = ""; l.phase = "ready";
+}
+
+async function go() {
+  const l = list(), c = count(l.items);
+  if (running) { stopping = true; draw(); call("stop"); return; }
+  if (!c.waiting && !c.retry) { call("open_path", l.out); return; }
+  say();
+  for (const i of l.items) if (i.status === "failed" && i.usable) Object.assign(i, { status: "waiting", problem: "", detail: "" });
+  running = true; stopping = false; startedAt = Date.now();
+  const begun = count(l.items);
+  startedWith = begun.done + begun.failed;
+  l.phase = "running"; filter = "all"; follow = true; draw();
+  if (!await call("start", l.items, l.out, keep, workers)) { running = false; l.phase = "ready"; draw(); return; }
+  let cursor = 0;
+  while (true) {
+    const news = await call("poll", cursor);
+    if (!news) { await new Promise(r => setTimeout(r, 500)); continue; }
+    cursor += news.events.length;
+    for (const [index, status, file, bytes, problem, detail] of news.events) Object.assign(l.items[index], { status, file, size: bytes, problem, detail });
+    if (news.result) {
+      l.report = news.result.report;
+      if (news.result.error) say(news.result.error);
+      break;
+    }
+    if (news.events.length) draw();
+    await new Promise(r => setTimeout(r, 150));
+  }
+  l.phase = count(l.items).waiting ? "stopped" : "finished";
+  running = stopping = false;
+  if (follow) $("list").scrollTop = 0;
+  draw();
+}
+
+// ---------- events ----------
+
+for (const t of ["file", "text"]) $("tab-" + t).onclick = () => {
+  tab = t; filter = "all"; say(); $("list").scrollTop = 0; draw();
+  if (t === "text") $("panel-text").focus();
+};
+document.querySelector("[role=tablist]").onkeydown = e => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  const next = $("tab-" + (tab === "file" ? "text" : "file"));
+  next.click(); next.focus();
+};
+$("panel-file").onclick = async () => useFile(await call("choose_file"));
+$("panel-text").oninput = readPasted;
+// "Click here" cells copied from Excel carry their address only in the formatted copy
+$("panel-text").onpaste = e => {
+  if (running || /https?:\/\/|www\./i.test(e.clipboardData.getData("text/plain"))) return;
+  const page = new DOMParser().parseFromString(e.clipboardData.getData("text/html"), "text/html");
+  const links = [...page.querySelectorAll("a[href]")].map(a => a.getAttribute("href")).filter(h => /^https?:/i.test(h));
+  if (!links.length) return;
+  e.preventDefault();
+  $("panel-text").setRangeText(links.join("\n") + "\n", $("panel-text").selectionStart, $("panel-text").selectionEnd, "end");
+  readPasted();
+};
+$("change-out").onclick = async () => {
+  const picked = await call("choose_folder"), l = list();
+  if (picked) { l.out = picked; l.customOut = true; reset(l); draw(); }
+};
+$("keep").onclick = () => { keep = !keep; Object.values(lists).forEach(reset); draw(); };
+for (const b of $("speed").children) b.onclick = () => { workers = +b.textContent; draw(); };
+$("go").onclick = go;
+$("open-folder").onclick = () => call("open_path", list().out);
+$("open-report").onclick = () => call("open_path", list().report);
+$("list").onscroll = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(drawRows); };
+// The list follows the downloads until the person scrolls it themselves
+for (const kind of ["wheel", "pointerdown", "keydown"]) $("list").addEventListener(kind, () => { follow = false; }, { passive: true });
+addEventListener("resize", draw);
+matchMedia("(prefers-color-scheme: dark)").onchange = draw;
+
+addEventListener("dragover", e => {
+  if (![...e.dataTransfer.types].includes("Files")) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = running ? "none" : "copy";
+  document.body.classList.toggle("dragging", !running);
+});
+addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
+addEventListener("drop", e => {
+  document.body.classList.remove("dragging");
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  e.preventDefault();
+  if (running) return;
+  tab = "file"; say(); draw();
+  const reader = new FileReader();
+  reader.onload = async () => useFile(await call("drop_file", file.name, reader.result.split(",")[1] || ""));
+  reader.onerror = () => say("This file can't be read. If it's open in Excel, close it and try again.");
+  reader.readAsDataURL(file);
+});
+draw();
+</script>
+</body>
+</html>
