@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="246" viewBox="0 0 360 246">
+  <defs>
+    <linearGradient id="back" x2=".28" y2="1">
+      <stop stop-color="#92c4ff"/><stop offset=".34" stop-color="#548ffe"/><stop offset="1" stop-color="#1643cc"/>
+    </linearGradient>
+    <linearGradient id="paper" x2="0.32" y2="1">
+      <stop stop-color="white"/><stop offset=".52" stop-color="#fcfdff"/><stop offset="1" stop-color="#c1d4fa"/>
+    </linearGradient>
+    <linearGradient id="fold" x2=".8" y2="1">
+      <stop stop-color="white"/><stop offset="1" stop-color="#c1d4f4"/>
+    </linearGradient>
+    <linearGradient id="cover" x1=".16" x2=".43" y2="1">
+      <stop stop-color="#88c4ff"/><stop offset=".18" stop-color="#6bafff"/><stop offset=".66" stop-color="#4086ff"/><stop offset="1" stop-color="#3166f7"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".12" y2="1">
+      <stop stop-color="#d0edff"/><stop offset=".58" stop-color="#7cb2ff"/><stop offset="1" stop-color="#2151e0"/>
+    </linearGradient>
+    <linearGradient id="red" x2=".18" y2="1">
+      <stop stop-color="#ff6866"/><stop offset="1" stop-color="#ed3a40"/>
+    </linearGradient>
+    <filter id="ambient" x="-60%" y="-200%" width="220%" height="500%"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="200%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#163b92" flood-opacity=".22"/>
+    </filter>
+    <filter id="edge" x="-50%" y="-50%" width="200%" height="220%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.5" flood-color="#163b92" flood-opacity=".24"/>
+    </filter>
+    <path id="star" d="M0-10Q1-1 9 0Q1 1 0 10Q-1 1-9 0Q-1-1 0-10"/>
+  </defs>
+  <g fill="#88b4ff">
+    <use href="#star" transform="translate(69 99) scale(1.05)"/>
+    <use href="#star" transform="translate(264 64) scale(1.3)"/>
+    <use href="#star" transform="translate(285 148) scale(.74)"/>
+    <circle cx="92" cy="58" r="2.8"/><circle cx="60" cy="157" r="2.3"/><circle cx="294" cy="98" r="3"/>
+  </g>
+  <ellipse cx="181" cy="212" rx="82" ry="9" filter="url(#ambient)" fill="#255ad9" opacity=".26"/>
+  <g transform="rotate(-5 180 153)">
+    <path d="M91 96Q91 83 105 83H145Q151 83 157 89L165 97H252Q267 97 267 111L262 196Q262 211 248 211H108Q94 211 94 197Z" fill="url(#back)" stroke="#4a8afa" stroke-width="1.5"/>
+    <g filter="url(#shadow)" transform="rotate(-7 175 128)">
+      <rect x="119" y="58" width="111" height="126" rx="9" fill="url(#paper)" stroke="#c3d6fa"/>
+      <path d="M134 78H200M134 88H184" stroke="#d4e2ff" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <g transform="rotate(13 182 128)" filter="url(#shadow)">
+      <path d="M138 42Q138 32 148 32H220L247 59V155H138Z" fill="url(#paper)" stroke="#cedcfa"/>
+      <path d="M219 32V51Q219 60 228 60H247" fill="url(#fold)" filter="url(#edge)"/>
+      <rect x="131" y="52" width="52" height="26" rx="5" fill="url(#red)" filter="url(#edge)"/>
+      <g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M141 71V59.5H146C151 59.5 151 66.5 146 66.5H141M154 71V59.5H157C165 59.5 165 71 157 71ZM168 71V59.5H175M168 65H173"/>
+      </g>
+      <path d="M154 92H227M154 103H210M154 114H221" stroke="#d5e0f6" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <path d="M89 136Q87 122 101 122H151Q158 122 164 117L171 112Q176 108 184 108H261Q275 108 273 123L263 198Q261 212 247 212H111Q97 212 96 198Z" fill="url(#cover)" stroke="url(#rim)" stroke-width="2" filter="url(#shadow)"/>
+    <path d="M180 142V177M164 162L180 178L196 162" fill="none" stroke="#f4fbff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" filter="url(#edge)"/>
+  </g>
+</svg>

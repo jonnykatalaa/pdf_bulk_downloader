@@ -3,6 +3,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
@@ -126,6 +127,40 @@ class Downloading(unittest.TestCase):
         items = self.download("/a.pdf", "/b.pdf")
         self.assertEqual([i["status"] for i in items], ["existing", "saved"])
         self.assertEqual(Website.visits, {"/a.pdf": 1, "/b.pdf": 2})
+
+
+    def test_each_set_of_links_has_its_own_folder(self):
+        home, first, second = self.out, ["https://h/a.pdf", "https://h/b.pdf"], ["https://h/c.pdf"]
+
+        def start(name, links):
+            folder = engine.project_folder(home, name, links)
+            engine.Run([{"url": link} for link in links], folder, False, 1)
+            return folder.name
+        (home / "somebody's folder").mkdir()
+        self.assertEqual(start("list", first), "list")
+        self.assertEqual(start("list", second), "list (2)")
+        self.assertEqual(start("renamed", first[::-1]), "list")
+        self.assertEqual(start("somebody's folder", ["https://h/d.pdf"]), "somebody's folder (2)")
+        self.assertEqual(start("a/b: c. ", ["https://h/e.pdf"]), "a_b_ c")
+
+    def test_zip(self):
+        out = self.out / "list v1.0 - PDFs"
+        for name in ("a/Όροι.pdf", "b.pdf", "_download-report.xlsx"):
+            (out / name).parent.mkdir(parents=True, exist_ok=True)
+            (out / name).write_bytes(PDF + name.encode())
+        names, stop = ["a/Όροι.pdf", "b.pdf", "deleted.pdf"], threading.Event()
+        path, missing = engine.make_zip(out, names, stop)
+        self.assertEqual((path.name, missing), ("list v1.0 - PDFs.zip", 1))
+        with zipfile.ZipFile(path) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual(archive.namelist(), names[:2])
+            self.assertEqual(archive.read(names[0]), PDF + names[0].encode())
+        self.assertEqual(engine.make_zip(out, names, stop)[0].name, "list v1.0 - PDFs-2.zip")
+        stop.set()
+        self.assertIsNone(engine.make_zip(out, names, stop))
+        with self.assertRaises(OSError):
+            engine.make_zip(out, ["deleted.pdf"], stop)
+        self.assertEqual(len(list(self.out.iterdir())), 3)  # the folder and two zips, nothing half-made
 
 
 if __name__ == "__main__":

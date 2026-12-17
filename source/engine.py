@@ -1,11 +1,13 @@
 """Reads lists of links and downloads the PDFs behind them. No interface code here."""
 import csv
+import hashlib
 import io
 import json
 import re
 import threading
 import time
 import unicodedata
+import zipfile
 from concurrent.futures import ThreadPoolExecutor, wait
 from email.message import Message
 from pathlib import Path
@@ -24,6 +26,7 @@ HEADERS = {
     "Accept": "application/pdf,*/*;q=0.8",
 }
 MANIFEST = "_downloaded.jsonl"
+PROJECT = "_project.json"
 REPORT = "_download-report.xlsx"
 HTTP_PROBLEMS = {
     401: "Needs a sign-in (401)",
@@ -163,6 +166,29 @@ def relative_name(url, response, keep_folders):
     return folders, stem
 
 
+# ---------- project folders ----------
+
+def fingerprint(links):
+    return hashlib.sha256("\n".join(sorted(set(links))).encode()).hexdigest()
+
+
+def project_folder(home, name, links):
+    """Each set of links has its own folder in home: the one it had before, or a new one."""
+    home, mark = Path(home), fingerprint(links)
+    for marker in home.glob(f"*/{PROJECT}"):
+        try:
+            if json.loads(marker.read_text("utf-8"))["links"] == mark:
+                return marker.parent
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # not a marker this app can read, so not this project
+    name = clean(clean(name)[:80]) or "Links"
+    folder, number = home / name, 2
+    while folder.exists():
+        folder = home / f"{name} ({number})"
+        number += 1
+    return folder
+
+
 # ---------- downloading ----------
 
 class Run:
@@ -175,6 +201,7 @@ class Run:
         self.done = {}
         self.out.mkdir(parents=True, exist_ok=True)
         self.remove_partial_files()
+        (self.out / PROJECT).write_text(json.dumps({"links": fingerprint(i["url"] for i in items)}), "utf-8")
         manifest = self.out / MANIFEST
         if manifest.exists():
             for line in manifest.read_text("utf-8").splitlines():
@@ -301,6 +328,42 @@ class Run:
                 part.unlink()
             except OSError:
                 pass
+
+
+# ---------- zip ----------
+
+def make_zip(out, files, stop, progress=lambda share: None):
+    """Zip the given files of a download folder, next to that folder.
+
+    Returns (path, number of files that were no longer there), or None if stopped.
+    """
+    out = Path(out)
+    there = [(name, out / name) for name in files if (out / name).is_file()]
+    if not there:
+        raise FileNotFoundError("The PDFs aren't in the folder any more.")
+    total, written = sum(path.stat().st_size for _, path in there) or 1, 0
+    temp = out.with_name(out.name + ".zip.part")
+    try:
+        # PDFs are already compressed, so the fastest level loses almost nothing
+        with zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
+            for name, path in there:
+                info = zipfile.ZipInfo.from_file(path, name, strict_timestamps=False)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                with path.open("rb") as source, archive.open(info, "w") as target:
+                    while chunk := source.read(1024 * 1024):
+                        if stop.is_set():
+                            return None
+                        target.write(chunk)
+                        written += len(chunk)
+                        progress(written / total)
+        path, number = out.with_name(out.name + ".zip"), 2
+        while path.exists():  # never replace an earlier zip
+            path = out.with_name(f"{out.name}-{number}.zip")
+            number += 1
+        temp.rename(path)
+        return path, len(files) - len(there)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 # ---------- report ----------
